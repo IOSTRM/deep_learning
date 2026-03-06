@@ -18,8 +18,8 @@ parser.add_argument("--render", default=False, action="store_true", help="Render
 parser.add_argument("--seed", default=42, type=int, help="Random seed.")
 parser.add_argument("--threads", default=1, type=int, help="Maximum number of threads to use.")
 # If you add more arguments, ReCodEx will keep them with your default values.
-parser.add_argument("--batch_size", default=..., type=int, help="Batch size.")
-parser.add_argument("--epochs", default=..., type=int, help="Number of epochs.")
+parser.add_argument("--batch_size", default=50, type=int, help="Batch size.")
+parser.add_argument("--epochs", default=100, type=int, help="Number of epochs.")
 parser.add_argument("--model", default="gym_cartpole_model.pt", type=str, help="Output model path.")
 
 
@@ -62,11 +62,15 @@ class Model(npfl138.TrainableModule):
         # TODO: Create the model layers, with the last layer having 2 outputs.
         # To store a list of layers, you can use either `torch.nn.Sequential`
         # or `torch.nn.ModuleList`; you should *not* use a Python list.
-        ...
+        self.model = torch.nn.Sequential(
+            torch.nn.Linear(4, 16),
+            torch.nn.Tanh(),
+            torch.nn.Linear(16, 2)
+        )
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         # TODO: Run your model and return its output.
-        ...
+        return self.model(inputs)
 
 
 def main(args: argparse.Namespace) -> torch.nn.Module | None:
@@ -75,9 +79,9 @@ def main(args: argparse.Namespace) -> torch.nn.Module | None:
     npfl138.global_keras_initializers()
 
     if not args.evaluate:
-        if args.batch_size is ...:
+        if args.batch_size is None:
             raise ValueError("You must specify the batch size, either in the defaults or on the command line.")
-        if args.epochs is ...:
+        if args.epochs is None:
             raise ValueError("You must specify the number of epochs, either in the defaults or on the command line.")
 
         # Load the provided dataset. The `dataset.train` is a collection of 100 examples,
@@ -91,17 +95,36 @@ def main(args: argparse.Namespace) -> torch.nn.Module | None:
         model = Model(args)
 
         # TODO: Configure the model for training.
-        model.configure(...)
+        model.configure(
+            optimizer=torch.optim.Adam(
+                model.parameters(),
+                lr=0.01,
+                weight_decay=1e-3
+            ),
+            loss=torch.nn.CrossEntropyLoss(),
+            metrics={
+                "accuracy": torchmetrics.Accuracy(
+                    task="multiclass",
+                    num_classes=2
+                )
+            }
+        )
 
         # TODO: Train the model.
         #
         # Note that the `fit` method accepts a `callbacks` argument, which is a list
         # of callables that are called at the end of each epoch, each being called
         # with the model, epoch, and logs (a dictionary with logged losses and metrics).
+        best_acc = 0
         def callback(model: Model, epoch: int, logs: dict[str, float]) -> None | Literal[npfl138.STOP_TRAINING]:
             # When you add items to the `logs` dictionary, they will be logged
             # both to the console and to TensorBoard.
-            pass
+            nonlocal best_acc
+            acc = logs.get("tran:accuracy", 0)
+            if acc > best_acc:
+                best_acc = acc
+            if acc > 0.99:
+                return npfl138.STOP_TRAINING
 
         model.fit(train, epochs=args.epochs, callbacks=[callback])
 

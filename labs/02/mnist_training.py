@@ -5,6 +5,8 @@ import torch
 import torchmetrics
 
 import npfl138
+from jinja2.optimizer import optimize
+
 npfl138.require_version("2526.2")
 from npfl138.datasets.mnist import MNIST
 
@@ -74,11 +76,53 @@ def main(args: argparse.Namespace) -> dict[str, float]:
     #   learning rate to the console and to TensorBoard. Additionally, you can find out
     #   the next learning rate to be used by printing `model.scheduler.get_last_lr()[0]`.
     #   Therefore, after the training, this value should be `args.learning_rate_final`.
-    ...
+
+    total_iters = args.epochs * len(train)
+
+    if args.optimizer == 'SGD':
+        if args.momentum is not None:
+            optimizer = torch.optim.SGD(
+                model.parameters(),
+                lr=args.learning_rate,
+                momentum=args.momentum,
+                nesterov=True
+            )
+        else:
+            optimizer = torch.optim.SGD(
+                model.parameters(),
+                lr=args.learning_rate
+            )
+    else:
+        optimizer = torch.optim.Adam(
+            model.parameters(),
+            lr=args.learning_rate
+        )
+
+    scheduler = None
+    if args.decay is not None:
+        if args.decay == 'linear':
+            scheduler = torch.optim.lr_scheduler.LinearLR(
+                optimizer=optimizer,
+                start_factor=1.0,
+                end_factor=args.learning_rate_final / args.learning_rate,
+                total_iters=total_iters
+            )
+        elif args.decay == 'exponential':
+            gamma = (args.learning_rate_final / args.learning_rate) ** (1.0 / total_iters)
+            scheduler = torch.optim.lr_scheduler.ExponentialLR(
+                optimizer=optimizer,
+                gamma=gamma
+                )
+        elif args.decay == 'cosine':
+            scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+                optimizer=optimizer,
+                T_max=total_iters,
+                eta_min=args.learning_rate_final
+            )
 
     model.configure(
-        optimizer=...,
-        scheduler=...,
+        optimizer=optimizer,
+        scheduler=scheduler,
         loss=torch.nn.CrossEntropyLoss(),
         metrics={"accuracy": torchmetrics.Accuracy("multiclass", num_classes=MNIST.LABELS)},
         logdir=npfl138.format_logdir("logs/{file-}{timestamp}{-config}", **vars(args)),
