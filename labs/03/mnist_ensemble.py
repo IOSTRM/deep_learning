@@ -60,9 +60,18 @@ def main(args: argparse.Namespace) -> tuple[list[float], list[float]]:
         print("Done")
 
     individual_accuracies, ensemble_accuracies = [], []
+
     for model in range(args.models):
+        metric = torchmetrics.Accuracy("multiclass", num_classes=MNIST.LABELS)
+
+        for inputs, targets in dev:
+            logits = models[model](inputs)
+            metric.update(logits, targets)
+
         # TODO: Compute the accuracy on the dev set for the individual `models[model]`.
-        individual_accuracy = ...
+        individual_accuracy = metric.compute().item()
+
+        metric = torchmetrics.Accuracy("multiclass", num_classes=MNIST.LABELS)
 
         # TODO: Compute the accuracy on the dev set for the ensemble `models[0:model+1]`.
         #
@@ -76,8 +85,14 @@ def main(args: argparse.Namespace) -> tuple[list[float], list[float]]:
         #    on the `dev` dataloader (with `data_with_labels=True` to indicate the dataloader
         #    also contains the labels) and average the predicted distributions. To measure
         #    accuracy, either do it completely manually or use `torchmetrics.Accuracy`.
-        ensemble_accuracy = ...
+        for inputs, targets in dev:
+            preds = []
+            for m in range(model + 1):
+                preds.append(torch.softmax(models[m](inputs), dim=1))
+            avg_pred = torch.stack(preds).mean(dim=0)
+            metric.update(avg_pred, targets)
 
+        ensemble_accuracy = metric.compute().item()
         # Store the accuracies
         individual_accuracies.append(individual_accuracy)
         ensemble_accuracies.append(ensemble_accuracy)

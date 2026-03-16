@@ -1,0 +1,12 @@
+{
+  "args: argparse.Namespace": {
+    "evaluate": false,
+    "recodex": false,
+    "render": false,
+    "seed": 42,
+    "threads": 1,
+    "batch_size": 50,
+    "epochs": 100,
+    "model": "gym_cartpole_model.pt"
+  }
+}

@@ -13,12 +13,17 @@ from npfl138.datasets.uppercase_data import UppercaseData
 # `alphabet_size`, `batch_size`, `epochs`, and `window`.
 # Also, you can set the number of threads to 0 to use all your CPU cores.
 parser = argparse.ArgumentParser()
-parser.add_argument("--alphabet_size", default=..., type=int, help="If given, use this many most frequent chars.")
-parser.add_argument("--batch_size", default=..., type=int, help="Batch size.")
-parser.add_argument("--epochs", default=..., type=int, help="Number of epochs.")
+parser.add_argument("--alphabet_size", default=50, type=int, help="If given, use this many most frequent chars.")
+parser.add_argument("--batch_size", default=1024, type=int, help="Batch size.")
+parser.add_argument("--epochs", default=10, type=int, help="Number of epochs.")
 parser.add_argument("--seed", default=42, type=int, help="Random seed.")
-parser.add_argument("--threads", default=1, type=int, help="Maximum number of threads to use.")
-parser.add_argument("--window", default=..., type=int, help="Window size to use.")
+parser.add_argument("--threads", default=0, type=int, help="Maximum number of threads to use.")
+parser.add_argument("--window", default=12, type=int, help="Window size to use.")
+parser.add_argument("--hidden_size", default=256, type=int, help="Hidden layer size.")
+parser.add_argument("--dropout", default=0.1, type=float, help="Dropout rate.")
+parser.add_argument("--embed_dim", default=64, type=int, help="Embedding dimension.")
+parser.add_argument("--lr", default=1e-3, type=float, help="Learning rate.")
+parser.add_argument("--label_smoothing", default=0.0, type=float, help="Label smoothing.")
 
 
 class Dataset(torch.utils.data.Dataset):
@@ -61,11 +66,49 @@ class Model(npfl138.TrainableModule):
         # - Alternatively, you can experiment with `torch.nn.Embedding`s (an
         #   efficient implementation of one-hot encoding followed by a Dense layer)
         #   and flattening afterwards, or suitably using `torch.nn.EmbeddingBag`.
-        ...
+        window_size = 2 * args.window + 1
+        self.embedding = torch.nn.Embedding(args.alphabet_size, args.embed_dim)
 
-    def forward(self, windows: torch.Tensor) -> torch.Tensor:
+        self.pos_embedding = torch.nn.Parameter(
+            torch.randn(window_size, args.embed_dim)
+        )
+
+        input_dim = window_size * args.embed_dim
+
+        self.input_proj = torch.nn.Linear(input_dim, args.hidden_size)
+
+        self.block1 = self._make_block(args.hidden_size, args.dropout)
+        self.block2 = self._make_block(args.hidden_size, args.dropout)
+        self.block3 = self._make_block(args.hidden_size, args.dropout)
+        self.block4 = self._make_block(args.hidden_size, args.dropout)
+        self.block5 = self._make_block(args.hidden_size, args.dropout)
+
+        self.output = torch.nn.Linear(args.hidden_size, 2)
+
+    def _make_block(self, size: int, dropout: float) -> torch.nn.Sequential:
+        return torch.nn.Sequential(
+            torch.nn.Linear(size, size),
+            torch.nn.LayerNorm(size),
+            torch.nn.GELU(),
+            torch.nn.Dropout(dropout),
+            torch.nn.Linear(size, size),
+            torch.nn.LayerNorm(size),
+        )
+
+    def forward(self, windows: torch.Tensor, labels: torch.Tensor | None = None) -> torch.Tensor:
         # TODO: Implement the forward pass.
-        ...
+        x = self.embedding(windows) + self.pos_embedding
+        x = x.flatten(start_dim=1)
+
+        x = self.input_proj(x)
+        x = torch.nn.functional.gelu(x)
+
+        for block in [self.block1, self.block2, self.block3, self.block4, self.block5]:
+            residual = x
+            x = block(x)
+            x = torch.nn.functional.gelu(x + residual)
+
+        return self.output(x)
 
 
 def main(args: argparse.Namespace) -> None:
@@ -79,6 +122,8 @@ def main(args: argparse.Namespace) -> None:
     # Load the data and create windows of integral character indices and integral labels.
     uppercase_data = UppercaseData(args.window, args.alphabet_size)
 
+    print(uppercase_data.dev.text)
+
     train = torch.utils.data.DataLoader(
         Dataset(uppercase_data.train), args.batch_size, collate_fn=Dataset.collate, shuffle=True)
     dev = torch.utils.data.DataLoader(Dataset(uppercase_data.dev), args.batch_size, collate_fn=Dataset.collate)
@@ -86,7 +131,24 @@ def main(args: argparse.Namespace) -> None:
 
     # TODO: Implement a suitable model, optionally including regularization, select
     # good hyperparameters, and train the model.
-    model = ...
+    model = Model(args)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
+
+    # Cosine annealing scheduler — one step per epoch (epoch-level).
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=args.epochs, eta_min=1e-5
+    )
+
+    # Configure training: AdamW optimizer + label smoothing loss.
+    model.configure(
+        optimizer=optimizer,
+        scheduler=scheduler,
+        loss=torch.nn.CrossEntropyLoss(),
+        metrics={"accuracy": torchmetrics.Accuracy(task="multiclass", num_classes=2)},
+        logdir=args.logdir,
+    )
+
+    model.fit(train, dev=dev, epochs=args.epochs)
 
     # TODO: Generate correctly capitalized test set and write the result to `predictions_file`,
     # which is by default `uppercase_test.txt` in the `args.logdir` directory).
@@ -94,11 +156,24 @@ def main(args: argparse.Namespace) -> None:
     with open(os.path.join(args.logdir, "uppercase_test.txt"), "w", encoding="utf-8") as predictions_file:
         # We start by generating the network test set predictions; if you modified the `test` dataloader
         # or your model does not process the dataset windows, you might need to adjust the following line.
-        predictions = model.predict(test, data_with_labels=True)
+        predictions = model.predict(test, data_with_labels=False)
+
+        logits = torch.cat(list(predictions))
+
+        # reshape to [N, 2]
+        logits = logits.view(-1, 2)
+
+        # convert logits → class labels
+        predictions = torch.argmax(logits, dim=1).tolist()
 
         # Now you need to utilize the network predictions and the unannotated test data (lowercased text)
         # available in `uppercase_data.test.text` to produce capitalized text and print it to the `predictions_file`.
-        ...
+        text = uppercase_data.test.text
+        output = []
+        for char, pred in zip(text, predictions):
+            upped = char.upper()
+            output.append(char.upper() if pred == 1 and len(upped) == 1 else char)
+        predictions_file.write("".join(output))
 
 
 if __name__ == "__main__":
