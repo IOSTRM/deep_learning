@@ -6,24 +6,27 @@ import torch
 import torchmetrics
 
 import npfl138
+
 npfl138.require_version("2526.3")
 from npfl138.datasets.uppercase_data import UppercaseData
+
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
 
 # TODO: Set reasonable values for the hyperparameters, especially for
 # `alphabet_size`, `batch_size`, `epochs`, and `window`.
 # Also, you can set the number of threads to 0 to use all your CPU cores.
 parser = argparse.ArgumentParser()
-parser.add_argument("--alphabet_size", default=50, type=int, help="If given, use this many most frequent chars.")
+parser.add_argument("--alphabet_size", default=70, type=int, help="If given, use this many most frequent chars.")
 parser.add_argument("--batch_size", default=1024, type=int, help="Batch size.")
-parser.add_argument("--epochs", default=10, type=int, help="Number of epochs.")
+parser.add_argument("--epochs", default=6, type=int, help="Number of epochs.")
 parser.add_argument("--seed", default=42, type=int, help="Random seed.")
 parser.add_argument("--threads", default=0, type=int, help="Maximum number of threads to use.")
-parser.add_argument("--window", default=12, type=int, help="Window size to use.")
-parser.add_argument("--hidden_size", default=256, type=int, help="Hidden layer size.")
-parser.add_argument("--dropout", default=0.1, type=float, help="Dropout rate.")
-parser.add_argument("--embed_dim", default=64, type=int, help="Embedding dimension.")
+parser.add_argument("--window", default=16, type=int, help="Window size to use.")
+parser.add_argument("--hidden_size", default=768, type=int, help="Hidden layer size.")
+parser.add_argument("--dropout", default=0.4, type=float, help="Dropout rate.")
+parser.add_argument("--embed_dim", default=32, type=int, help="Embedding dimension.")
 parser.add_argument("--lr", default=1e-3, type=float, help="Learning rate.")
-parser.add_argument("--label_smoothing", default=0.0, type=float, help="Label smoothing.")
+parser.add_argument("--label_smoothing", default=0.05, type=float, help="Label smoothing.")
 
 
 class Dataset(torch.utils.data.Dataset):
@@ -69,11 +72,9 @@ class Model(npfl138.TrainableModule):
         window_size = 2 * args.window + 1
         self.embedding = torch.nn.Embedding(args.alphabet_size, args.embed_dim)
 
-        self.pos_embedding = torch.nn.Parameter(
-            torch.randn(window_size, args.embed_dim)
-        )
+        self.pos_embedding = torch.nn.Parameter(torch.randn(2 * args.window + 1, args.embed_dim) * 0.02)
 
-        input_dim = window_size * args.embed_dim
+        input_dim = window_size * args.embed_dim + args.embed_dim
 
         self.input_proj = torch.nn.Linear(input_dim, args.hidden_size)
 
@@ -81,7 +82,6 @@ class Model(npfl138.TrainableModule):
         self.block2 = self._make_block(args.hidden_size, args.dropout)
         self.block3 = self._make_block(args.hidden_size, args.dropout)
         self.block4 = self._make_block(args.hidden_size, args.dropout)
-        self.block5 = self._make_block(args.hidden_size, args.dropout)
 
         self.output = torch.nn.Linear(args.hidden_size, 2)
 
@@ -91,19 +91,27 @@ class Model(npfl138.TrainableModule):
             torch.nn.LayerNorm(size),
             torch.nn.GELU(),
             torch.nn.Dropout(dropout),
-            torch.nn.Linear(size, size),
+            torch.nn.Linear(size , size),
             torch.nn.LayerNorm(size),
         )
 
     def forward(self, windows: torch.Tensor, labels: torch.Tensor | None = None) -> torch.Tensor:
         # TODO: Implement the forward pass.
+        windows = windows.to(next(self.parameters()).device)
+        if labels is not None:
+            labels = labels.to(next(self.parameters()).device)
+
+        center_idx = self._args.window
+        center_embed = self.embedding(windows[:, center_idx])
+
         x = self.embedding(windows) + self.pos_embedding
         x = x.flatten(start_dim=1)
+        x = torch.cat([x, center_embed], dim=1)
 
         x = self.input_proj(x)
         x = torch.nn.functional.gelu(x)
 
-        for block in [self.block1, self.block2, self.block3, self.block4, self.block5]:
+        for block in [self.block1, self.block2, self.block3, self.block4]:
             residual = x
             x = block(x)
             x = torch.nn.functional.gelu(x + residual)
@@ -116,13 +124,13 @@ def main(args: argparse.Namespace) -> None:
     npfl138.startup(args.seed, args.threads)
     npfl138.global_keras_initializers()
 
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
     # Create a suitable logdir for the logs and the predictions.
     args.logdir = npfl138.format_logdir("logs/{file-}{timestamp}{-config}", **vars(args))
 
     # Load the data and create windows of integral character indices and integral labels.
     uppercase_data = UppercaseData(args.window, args.alphabet_size)
-
-    print(uppercase_data.dev.text)
 
     train = torch.utils.data.DataLoader(
         Dataset(uppercase_data.train), args.batch_size, collate_fn=Dataset.collate, shuffle=True)
@@ -132,6 +140,7 @@ def main(args: argparse.Namespace) -> None:
     # TODO: Implement a suitable model, optionally including regularization, select
     # good hyperparameters, and train the model.
     model = Model(args)
+    model.to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
 
     # Cosine annealing scheduler — one step per epoch (epoch-level).
@@ -172,7 +181,7 @@ def main(args: argparse.Namespace) -> None:
         output = []
         for char, pred in zip(text, predictions):
             upped = char.upper()
-            output.append(char.upper() if pred == 1 and len(upped) == 1 else char)
+            output.append(char.upper() if pred == 1 else char)
         predictions_file.write("".join(output))
 
 

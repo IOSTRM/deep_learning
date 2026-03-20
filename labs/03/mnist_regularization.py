@@ -21,6 +21,8 @@ parser.add_argument("--threads", default=1, type=int, help="Maximum number of th
 parser.add_argument("--weight_decay", default=0, type=float, help="Weight decay strength.")
 # If you add more arguments, ReCodEx will keep them with your default values.
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 
 class Dataset(npfl138.TransformedDataset):
     def transform(self, example):
