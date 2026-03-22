@@ -75,3 +75,53 @@
   for binary cross-entropy loss. [5]
 
 - How are weights and biases initialized using the Glorot initialization? [5]
+
+#### Questions@:, Lecture 4 Questions
+- Write down the equation of how convolution of a given image is computed.
+  Assume the input is an image $I$ of size $H \times W$ with $C$ channels, the
+  kernel $K$ has size $N \times M$, the stride is $T \times S$, the operation
+  performed is in fact cross-correlation (as usual in convolutional neural
+  networks) and that $O$ output channels are computed. [5]
+
+- Explain both `SAME` and `VALID` padding schemes and write down the output
+  size of a convolutional operation with an $N \times M$ kernel on image
+  of size $H \times W$ for both these padding schemes (stride is 1). [5]
+
+- Describe BatchNorm (including its parameters and their size), and write down
+  an algorithm how it is used during training and the algorithm how it is used
+  during inference. Be sure to explicitly write over what is being normalized in
+  case of fully connected layers and in case of convolutional layers. [10]
+
+- Describe overall architecture of VGG-19 (you do not need to remember the exact
+  number of layers/filters, but you should describe the overall order and type
+  of layers that are used). [5]
+
+#### Questions@:, Lecture 5 Questions
+- Describe overall architecture of ResNet. You do not need to remember the exact
+  number of layers/filters, but you should draw a bottleneck block (including
+  the applications of BatchNorms and ReLUs) and state how residual connections
+  work when the number of channels increases. [10]
+
+- Draw the original ResNet block (including the exact positions of BatchNorms
+  and ReLUs) and also the improved variant with full pre-activation. [5]
+
+- Compare the bottleneck block of ResNet and ResNeXt architectures (draw the
+  latter using regular convolutions only, i.e., do not use a grouped
+  convolution). [5]
+
+- Describe the CNN regularization method of networks with stochastic depth. [5]
+
+- Compare Cutout and DropBlock. [5]
+
+- Describe in detail how CutMix is performed. [5]
+
+- Describe Squeeze and Excitation applied to a ResNet block. [5]
+
+- Draw the Mobile inverted bottleneck block (including explanation of separable
+  convolutions, the expansion factor, exact positions of BatchNorms and ReLUs,
+  but without describing Squeeze and excitation blocks). [5]
+
+- Assume an input image $I$ of size $H \times W$ with $C$ channels, and
+  a convolutional kernel $K$ with size $N \times M$, stride $S$ and $O$ output
+  channels. Write down (or derive) the equation of transposed convolution
+  (or equivalently backpropagation through a convolution to its inputs). [5]

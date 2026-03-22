@@ -72,6 +72,7 @@ class Model(npfl138.TrainableModule):
         window_size = 2 * args.window + 1
         self.embedding = torch.nn.Embedding(args.alphabet_size, args.embed_dim)
 
+
         self.pos_embedding = torch.nn.Parameter(torch.randn(2 * args.window + 1, args.embed_dim) * 0.02)
 
         input_dim = window_size * args.embed_dim + args.embed_dim
@@ -127,7 +128,7 @@ def main(args: argparse.Namespace) -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     # Create a suitable logdir for the logs and the predictions.
-    args.logdir = npfl138.format_logdir("logs/{file-}{timestamp}{-config}", **vars(args))
+    logdir = npfl138.format_logdir("logs/{file-}{timestamp}{-config}", **vars(args))
 
     # Load the data and create windows of integral character indices and integral labels.
     uppercase_data = UppercaseData(args.window, args.alphabet_size)
@@ -160,9 +161,9 @@ def main(args: argparse.Namespace) -> None:
     model.fit(train, dev=dev, epochs=args.epochs)
 
     # TODO: Generate correctly capitalized test set and write the result to `predictions_file`,
-    # which is by default `uppercase_test.txt` in the `args.logdir` directory).
-    os.makedirs(args.logdir, exist_ok=True)
-    with open(os.path.join(args.logdir, "uppercase_test.txt"), "w", encoding="utf-8") as predictions_file:
+    # which is by default `uppercase_test.txt` in the `logdir` directory).
+    os.makedirs(logdir, exist_ok=True)
+    with open(os.path.join(logdir, "uppercase_test.txt"), "w", encoding="utf-8") as predictions_file:
         # We start by generating the network test set predictions; if you modified the `test` dataloader
         # or your model does not process the dataset windows, you might need to adjust the following line.
         predictions = model.predict(test, data_with_labels=False)
