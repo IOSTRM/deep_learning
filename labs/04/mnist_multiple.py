@@ -26,7 +26,7 @@ class DatasetOfPairs(torch.utils.data.Dataset):
 
     def __len__(self):
         # TODO: The new dataset has half the size of the original one.
-        return ...
+        return len(self._dataset) // 2
 
     def __getitem__(self, index: int) -> tuple[tuple[torch.Tensor, torch.Tensor], tuple[torch.Tensor, torch.Tensor]]:
         # TODO: Given an `index`, generate an example composed of two input examples.
@@ -34,14 +34,43 @@ class DatasetOfPairs(torch.utils.data.Dataset):
         # each being a dictionary with keys "image" and "label", return a pair `(input, output)` with
         # - `input` being a pair of images, each converted to `torch.float32` and divided by 255,
         # - `output` being a pair of labels.
-        return ...
+        ex1 = self._dataset[2 * index]
+        ex2 = self._dataset[2 * index + 1]
+
+        img1 = ex1["image"].to(torch.float32) / 255
+        img2 = ex2["image"].to(torch.float32) / 255
+
+        lbl1 = ex1["label"]
+        lbl2 = ex2["label"]
+
+        return (img1, img2), (lbl1, lbl2)
 
 
 class Model(npfl138.TrainableModule):
     def __init__(self, args: argparse.Namespace) -> None:
         super().__init__()
         # TODO: Create all layers required to implement the forward pass.
-        ...
+        self.conv1 = torch.nn.Conv2d(1, 10, kernel_size=3, stride=2)
+        self.conv2 = torch.nn.Conv2d(10, 20, kernel_size=3, stride=2)
+
+        self.relu = torch.nn.ReLU()
+        self.flatten = torch.nn.Flatten()
+
+        self.fc_shared = torch.nn.Linear(20 * 6 * 6, 200)
+
+        self.fc_compare = torch.nn.Linear(400, 200)
+        self.fc_out = torch.nn.Linear(200, 1)
+
+        self.classifier = torch.nn.Linear(200, 10)
+
+    def _feature_extractor(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.relu(self.conv1(x))
+        x = self.relu(self.conv2(x))
+        x = self.flatten(x)
+        x = self.relu(self.fc_shared(x))
+
+        return x
+
 
     def forward(
         self, first: torch.Tensor, second: torch.Tensor,
@@ -69,10 +98,19 @@ class Model(npfl138.TrainableModule):
         # - finally, compute _indirect comparison_ whether the first digit
         #   is greater than the second by comparing the most probable digits
         #   predicted by the above two outputs.
-        direct_comparison = ...
-        digit_1 = ...
-        digit_2 = ...
-        indirect_comparison = ...
+        fv1 = self._feature_extractor(first)
+        fv2 = self._feature_extractor(second)
+
+        combined = torch.cat([fv1, fv2], dim=1)
+        hidden = self.relu(self.fc_compare(combined))
+
+        direct_comparison = torch.sigmoid(self.fc_out(hidden)).squeeze(-1)
+        digit_1 = self.classifier(fv1)
+        digit_2 = self.classifier(fv2)
+
+        pred1 = torch.argmax(digit_1, dim=1)
+        pred2 = torch.argmax(digit_2, dim=1)
+        indirect_comparison = (pred1 > pred2).float()
 
         return direct_comparison, digit_1, digit_2, indirect_comparison
 
@@ -83,12 +121,16 @@ class Model(npfl138.TrainableModule):
         direct_comparison_pred, digit_1_pred, digit_2_pred, indirect_comparison_pred = y_pred
         digit_1_true, digit_2_true = y_true
 
+        direct_target = (digit_1_true > digit_2_true).float()
+
         # TODO: Compute the required losses. Note that the `direct_comparison_pred` is
         # really a probability (sigmoid was applied), while the `digit_1_pred` and
         # `digit_2_pred` are logits of 10-class classification.
-        direct_comparison_loss = ...
-        digit_1_loss = ...
-        digit_2_loss = ...
+        direct_comparison_loss = torch.nn.functional.binary_cross_entropy(
+            direct_comparison_pred, direct_target
+        )
+        digit_1_loss = torch.nn.functional.cross_entropy(digit_1_pred, digit_1_true)
+        digit_2_loss = torch.nn.functional.cross_entropy(digit_2_pred, digit_2_true)
 
         return direct_comparison_loss + digit_1_loss + digit_2_loss
 
@@ -98,9 +140,15 @@ class Model(npfl138.TrainableModule):
         direct_comparison_pred, digit_1_pred, digit_2_pred, indirect_comparison_pred = y_pred
         digit_1_true, digit_2_true = y_true
 
+        target = (digit_1_true > digit_2_true)
+
+        direct_pred = direct_comparison_pred >= 0.5
+
+        indirect_pred = indirect_comparison_pred.bool()
+
         # TODO: Update two metrics -- the `direct_comparison` and the `indirect_comparison`.
-        self.metrics["direct_comparison"].update(...)
-        self.metrics["indirect_comparison"].update(...)
+        self.metrics["direct_comparison"].update(direct_pred, target)
+        self.metrics["indirect_comparison"].update(indirect_pred, target)
 
         # Finally, we return the dictionary of all the metric values.
         return {name: metric for name, metric in self.metrics.items()}
@@ -124,8 +172,8 @@ def main(args: argparse.Namespace) -> dict[str, float]:
         optimizer=torch.optim.Adam(model.parameters()),
         metrics={
             # TODO: Create two binary accuracy metrics using `torchmetrics.Accuracy`:
-            "direct_comparison": ...,
-            "indirect_comparison": ...,
+            "direct_comparison": torchmetrics.Accuracy("binary"),
+            "indirect_comparison": torchmetrics.Accuracy("binary"),
         },
         logdir=npfl138.format_logdir("logs/{file-}{timestamp}{-config}", **vars(args)),
     )

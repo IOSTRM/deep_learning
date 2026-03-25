@@ -26,6 +26,44 @@ class Dataset(npfl138.TransformedDataset):
         label = example["label"]  # a torch.Tensor with a single integer representing the label
         return image, label  # return an (input, target) pair
 
+class ResidualBlock(torch.nn.Module):
+    def __init__(self, layers):
+        super().__init__()
+        self.block = torch.nn.Sequential(*layers)
+        self.relu = torch.nn.ReLU()
+    def forward(self, x):
+        return self.relu(x + self.block(x))
+
+def parse_padding(p, k):
+    p = p.strip("[]")
+    if p == "valid":
+        return 0
+    elif p == "same":
+        return k // 2
+    else:
+        return int(p)
+
+def split_top_level(s: str):
+    tokens = []
+    current = []
+    depth = 0
+
+    for c in s:
+        if c == '[':
+            depth += 1
+        elif c == ']':
+            depth -= 1
+
+        if c == ',' and depth == 0:
+            tokens.append("".join(current))
+            current = []
+        else:
+            current.append(c)
+
+    if current:
+        tokens.append("".join(current))
+
+    return tokens
 
 class Model(npfl138.TrainableModule):
     def __init__(self, args: argparse.Namespace) -> None:
@@ -64,7 +102,78 @@ class Model(npfl138.TrainableModule):
         # During this first call they also change themselves to the corresponding `torch.nn.Linear` etc.
 
         # TODO: Finally, add the final Linear output layer with `MNIST.LABELS` units.
-        ...
+
+        super().__init__()
+
+        layers = []
+        tokens = split_top_level(args.cnn)
+
+        for token in tokens:
+            parts = token.split("-")
+
+            if parts[0] == "C":
+                filters = int(parts[1])
+                k = int(parts[2])
+                s = int(parts[3])
+                p = parse_padding(parts[4], k)
+                layers.append(torch.nn.LazyConv2d(filters, k, stride=s, padding=p))
+                layers.append(torch.nn.ReLU())
+            elif parts[0] == "CB":
+                filters = int(parts[1])
+                k = int(parts[2])
+                s = int(parts[3])
+                p = parse_padding(parts[4], k)
+                layers.append(torch.nn.LazyConv2d(filters, k, stride=s, padding=p, bias=False))
+                layers.append(torch.nn.LazyBatchNorm2d())
+                layers.append(torch.nn.ReLU())
+            elif parts[0] == "M":
+                pool, stride = map(int, parts[1:])
+                layers.append(torch.nn.MaxPool2d(pool, stride=stride))
+            elif parts[0] == "F":
+                layers.append(torch.nn.Flatten())
+            elif parts[0] == "H":
+                hidden = int(parts[1])
+                layers.append(torch.nn.LazyLinear(hidden))
+                layers.append(torch.nn.ReLU())
+            elif parts[0] == "D":
+                rate = float(parts[1])
+                layers.append(torch.nn.Dropout(rate))
+            elif parts[0] == "R":
+                inner = token[token.find("[") + 1: token.rfind("]")]
+                residual_layers = self._build_residual(inner)
+                layers.append(residual_layers)
+
+        layers.append(torch.nn.LazyLinear(MNIST.LABELS))
+
+        self.model = torch.nn.Sequential(*layers)
+
+    def _build_residual(self, spec: str):
+        tokens = split_top_level(spec)
+        layers = []
+
+        for token in tokens:
+            parts = token.split("-")
+            kind = parts[0]
+
+            if kind == "C":
+                filters = int(parts[1])
+                k = int(parts[2])
+                s = int(parts[3])
+                p = parse_padding(parts[4], k)
+                layers.append(torch.nn.LazyConv2d(filters, k, stride=s, padding=p))
+                layers.append(torch.nn.ReLU())
+            elif kind == "CB":
+                filters = int(parts[1])
+                k = int(parts[2])
+                s = int(parts[3])
+                p = parse_padding(parts[4], k)
+                layers.append(torch.nn.LazyConv2d(filters, k, stride=s, padding=p, bias=False))
+                layers.append(torch.nn.LazyBatchNorm2d())
+                layers.append(torch.nn.ReLU())
+        return ResidualBlock(layers)
+
+    def forward(self, x):
+        return self.model(x)
 
 
 def main(args: argparse.Namespace) -> dict[str, float]:
