@@ -125,3 +125,121 @@
   a convolutional kernel $K$ with size $N \times M$, stride $S$ and $O$ output
   channels. Write down (or derive) the equation of transposed convolution
   (or equivalently backpropagation through a convolution to its inputs). [5]
+
+#### Questions@:, Lecture 6 Questions
+- Describe the differences among semantic segmentation, image classification,
+  object detection, and instance segmentation, and write down which metrics
+  are used for these tasks. [5]
+
+- Write down how $\mathit{AP}_{50}$ is computed given predicted objects
+  and their bounding boxes in the whole dataset. [5]
+
+- Considering a Fast-RCNN architecture, draw overall network architecture,
+  explain what a RoI-pooling layer is, show how the network parametrizes
+  bounding boxes and write down the complete loss. Finally, describe non-maximum
+  suppression and how the Fast-RCNN prediction is performed. [10]
+
+- Considering a Faster-RCNN architecture, describe the region proposal network
+  (what are anchors, architecture including both heads, how are the coordinates
+  of proposals parametrized, what does the complete loss look like). [10]
+
+- Considering Mask-RCNN architecture, describe the additions to a Faster-RCNN
+  architecture (the RoI-Align layer, the new mask-producing head, its loss). [5]
+
+- Write down the focal loss with class weighting, including the commonly used
+  hyperparameter values and how the class weighting works for a given class. [5]
+
+- Draw the overall architecture of a RetinaNet architecture (the computation of
+  $C_1, \ldots, C_7$, the FPN architecture computing $P_1, \ldots, P_7$
+  including the block combining feature maps of different resolutions; the
+  classification and bounding box generation heads, including their output
+  size). Write down the losses for both heads and the overall loss. [10]
+
+- Describe GroupNorm (including its parameters and their size), and compare it
+  to BatchNorm and LayerNorm, discussing both fully connected layers and
+  convolutional layers. [5]
+
+#### Questions@:, Lecture 7 Questions
+- Write down how the Long Short-Term Memory (LSTM) cell operates, including
+  the explicit formulas. Also mention the forget gate bias. [10]
+
+- Write down how the Gated Recurrent Unit (GRU) operates, including the explicit
+  formulas (you can describe either the original formulation or the reset gate
+  applied after the matrix multiplication, both are fine). [10]
+
+- Why the usual dropout should not be used on recurrent state? Describe
+  how the problem can be alleviated with variational dropout. [5]
+
+- Describe LayerNorm (including its parameters and their size), and write down
+  how it is computed (be sure to explicitly state over what is being normalized
+  in case of fully connected layers and convolutional layers). [5]
+
+- Draw a tagger architecture utilizing word embeddings, recurrent
+  character-level word embeddings (including how are these computed from
+  individual characters), and two sentence-level bidirectional RNNs (explaining
+  the bidirectionality) with a residual connection. Where would you put the
+  dropout layers? [10]
+
+#### Questions@:, Lecture 8 Questions
+- In the context of named entity recognition, describe how the BIO encoding
+  works and why it is used. [5]
+
+- Write down the dynamic programming algorithm for decoding a BIO-tag sequence,
+  including its asymptotic complexity. [10]
+
+- In the context of CTC loss, describe regular and extended labelings and
+  write down the algorithm for computing the log probability of a gold label
+  sequence $\boldsymbol y$. [10]
+
+- Describe how CTC predictions are performed using a beam-search. [5]
+
+- Draw the CBOW architecture from `word2vec`, including the sizes of the inputs
+  and the sizes of the outputs and used non-linearities. Also make sure to
+  explain how to obtain the final embeddings after training. [5]
+
+- Draw the SkipGram architecture from `word2vec`, including the sizes of the
+  inputs and the sizes of the outputs and used non-linearities. Also make sure
+  to explain how to obtain the final embeddings after training. [5]
+
+- Describe the hierarchical softmax used in `word2vec`. [5]
+
+- Describe the negative sampling proposed in `word2vec`, including
+  the choice of distribution of negative samples. [5]
+
+#### Questions@:, Lecture 9 Questions
+- Considering machine translation, draw a recurrent sequence-to-sequence
+  architecture without attention, both during training and during inference
+  (include embedding layers, recurrent cells, classification layers,
+  argmax/softmax). [5]
+
+- Considering machine translation, draw a recurrent sequence-to-sequence
+  architecture with attention, used during training (include embedding layers,
+  recurrent cells, attention, classification layers).
+  Then write down how exactly the attention is computed. [10]
+
+- Explain how word embeddings tying is used in a sequence-to-sequence
+  architecture, including the necessary scaling. [5]
+
+- Write down why subword units are used in text processing, and describe the BPE
+  algorithm for constructing a subword dictionary from a large corpus. [5]
+
+- Write down why subword units are used in text processing, and describe the
+  WordPieces algorithm for constructing a subword dictionary from a large
+  corpus. [5]
+
+- Pinpoint the differences between the BPE and WordPieces algorithms, both
+  during dictionary construction and during inference. [5]
+
+- Describe the Transformer encoder architecture, including the description of
+  self-attention (but you do not need to describe multi-head attention), FFN
+  and positions of LNs and dropouts. [10]
+
+- Write down the formula of Transformer self-attention assuming you get
+  sequence representation $\boldsymbol X \in \mathbb{R}^{n \times d}$, and then
+  describe multi-head self-attention in detail, including the dimensionality
+  of the individual heads. [10]
+
+- Describe the Transformer decoder architecture, including the description of
+  self-attention and masked self-attention (but you do not need to describe
+  multi-head attention), FFN and positions of LNs and dropouts. Also discuss the
+  difference between training and prediction regimes. [10]

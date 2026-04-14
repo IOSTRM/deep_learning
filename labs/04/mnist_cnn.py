@@ -71,9 +71,9 @@ class Model(npfl138.TrainableModule):
     def __init__(self, args: argparse.Namespace) -> None:
         # TODO: Add CNN layers specified by `args.cnn`, which contains
         # a comma-separated list of the following layers:
-        # - `C-filters-kernel_size-stride-padding`: Add a convolutional layer with ReLU
-        #   activation and specified number of filters, kernel size, stride and padding.
-        # - `CB-filters-kernel_size-stride-padding`: Same as `C`, but use batch normalization.
+        # - `C-channels-kernel_size-stride-padding`: Add a convolutional layer with ReLU
+        #   activation and specified number of channels, kernel size, stride and padding.
+        # - `CB-channels-kernel_size-stride-padding`: Same as `C`, but use batch normalization.
         #   In detail, start with a convolutional layer **without bias** and activation,
         #   then add a batch normalization layer, and finally the ReLU activation.
         # - `M-pool_size-stride`: Add max pooling with specified size and stride, using
@@ -97,7 +97,7 @@ class Model(npfl138.TrainableModule):
         #   connections, and manually perform them in the forward pass.
         #
         # It might be difficult to compute the number of features after the `F` layer. You can
-        # nevertheless use the `torch.nn.LazyLinear`, `torch.nn.LazyConv2d`, and `torch.nn.LazyBatch2d`
+        # nevertheless use the `torch.nn.LazyLinear`, `torch.nn.LazyConv2d`, and `torch.nn.LazyBatchNorm2d`
         # layers, which do not require the number of input features to be specified in the constructor.
         # During `__init__`, these layers do not allocate their parameters, and only do so when
         # they are first called on a tensor, at which point the number of input features is known.
@@ -176,6 +176,13 @@ class Model(npfl138.TrainableModule):
 
     def forward(self, x):
         return self.model(x)
+
+        # TODO: Note that you can construct a `TrainableModule` in two ways:
+        # - either you create a `torch.nn.Module` (or a `torch.nn.Sequential` module) representing
+        #   the whole network and pass it to the `super().__init__` call,
+        # - or you start by calling `super().__init__()` without arguments and then assign the
+        #   layers as attributes of `self`; in this case, you also need to implement the `forward`
+        #   method that performs the forward pass through the model.
 
 
 def main(args: argparse.Namespace) -> dict[str, float]:
