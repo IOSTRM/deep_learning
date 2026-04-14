@@ -17,7 +17,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--batch_size", default=128, type=int, help="Batch size.")
 parser.add_argument("--epochs", default=50, type=int, help="Number of epochs.")
 parser.add_argument("--seed", default=42, type=int, help="Random seed.")
-parser.add_argument("--threads", default=1, type=int, help="Maximum number of threads to use.")
+parser.add_argument("--threads", default=0, type=int, help="Maximum number of threads to use.")
 
 class ResidualBlock(torch.nn.Module):
     def __init__(self, in_channels, out_channels, stride=1):
@@ -97,6 +97,14 @@ def main(args: argparse.Namespace) -> None:
 
     # Load the data.
     cifar = CIFAR10()
+
+    print(f"Total test images: {len(cifar.test)}")
+
+    # Print information about the first 5 examples
+    for i in range(5):
+        image, label = cifar.test[i]
+        # If 'image' is a NumPy array or PIL Image, we check its type and size
+        print(f"Index {i}: Label={label}, Type={type(image)}, Size/Shape={getattr(image, 'size', 'N/A')}")
 
     train = torch.utils.data.DataLoader(
         TransformedDataset(cifar.train, train_transform),

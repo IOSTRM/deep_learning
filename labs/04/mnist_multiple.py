@@ -8,6 +8,8 @@ import npfl138
 npfl138.require_version("2526.4")
 from npfl138.datasets.mnist import MNIST
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 parser = argparse.ArgumentParser()
 # These arguments will be set appropriately by ReCodEx, even if you change them.
 parser.add_argument("--batch_size", default=50, type=int, help="Batch size.")

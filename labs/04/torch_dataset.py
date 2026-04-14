@@ -9,6 +9,8 @@ from torchvision.transforms import v2
 import npfl138
 from torchvision.transforms.v2 import RandomHorizontalFlip
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 npfl138.require_version("2526.4")
 from npfl138.datasets.cifar10 import CIFAR10
 

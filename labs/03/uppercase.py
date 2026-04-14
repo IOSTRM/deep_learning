@@ -31,12 +31,6 @@ parser.add_argument("--label_smoothing", default=0.05, type=float, help="Label s
 
 class Dataset(torch.utils.data.Dataset):
     # A dataset must always implement at least `__len__` and `__getitem__`.
-    def __init__(self, uppercase_dataset: UppercaseData.Dataset):
-        self.windows = uppercase_dataset.windows
-        self.labels = uppercase_dataset.labels
-
-    def __len__(self):
-        return len(self.windows)
 
     def __getitem__(self, index):
         return self.windows[index], self.labels[index]
@@ -45,6 +39,12 @@ class Dataset(torch.utils.data.Dataset):
     # However, `__getitems__` is expected to return a list of items that are later collated together.
     # For maximum speedup, we already return a whole batch from `__getitems__` and implement a trivial `collate`.
     def __getitems__(self, indices):
+    def __init__(self, uppercase_dataset: UppercaseData.Dataset):
+        self.windows = uppercase_dataset.windows
+        self.labels = uppercase_dataset.labels
+
+    def __len__(self):
+        return len(self.windows)
         indices = torch.as_tensor(indices)
         return self.windows[indices], self.labels[indices]
 
