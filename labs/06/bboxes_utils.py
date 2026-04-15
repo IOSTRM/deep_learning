@@ -4,6 +4,8 @@ from math import log
 from typing import Callable
 import unittest
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 import torch
 
 # Bounding boxes and anchors are expected to be PyTorch tensors,
@@ -67,7 +69,22 @@ def bboxes_to_rcnn(anchors: torch.Tensor, bboxes: torch.Tensor) -> torch.Tensor:
     the output shape is `[anchors_len, 4]`.
     """
     # TODO: Implement according to the docstring.
-    raise NotImplementedError()
+    anchor_h = anchors[..., BOTTOM] - anchors[..., TOP]
+    anchor_w = anchors[..., RIGHT] - anchors[..., LEFT]
+    anchor_y = (anchors[..., TOP] + anchors[..., BOTTOM]) / 2
+    anchor_x = (anchors[..., LEFT] + anchors[..., RIGHT]) / 2
+
+    bbox_h = bboxes[..., BOTTOM] - bboxes[..., TOP]
+    bbox_w = bboxes[..., RIGHT] - bboxes[..., LEFT]
+    bbox_y = (bboxes[..., TOP] + bboxes[..., BOTTOM]) / 2
+    bbox_x = (bboxes[..., LEFT] + bboxes[..., RIGHT]) / 2
+
+    ty = (bbox_y - anchor_y) / anchor_h
+    tx = (bbox_x - anchor_x) / anchor_w
+    th = torch.log(bbox_h / anchor_h)
+    tw = torch.log(bbox_w / anchor_w)
+
+    return torch.stack([ty, tx, th, tw], dim=-1)
 
 
 def bboxes_from_rcnn(anchors: torch.Tensor, rcnns: torch.Tensor) -> torch.Tensor:
@@ -77,7 +94,24 @@ def bboxes_from_rcnn(anchors: torch.Tensor, rcnns: torch.Tensor) -> torch.Tensor
     the output shape is `[anchors_len, 4]`.
     """
     # TODO: Implement according to the docstring.
-    raise NotImplementedError()
+    anchor_h = anchors[..., BOTTOM] - anchors[..., TOP]
+    anchor_w = anchors[..., RIGHT] - anchors[..., LEFT]
+    anchor_y = (anchors[..., TOP] + anchors[..., BOTTOM]) / 2
+    anchor_x = (anchors[..., LEFT] + anchors[..., RIGHT]) / 2
+
+    ty, tx, th, tw = rcnns.unbind(dim=-1)
+
+    bbox_y = ty * anchor_h + anchor_y
+    bbox_x = tx * anchor_w + anchor_x
+    bbox_h = anchor_h * torch.exp(th)
+    bbox_w = anchor_w * torch.exp(tw)
+
+    top = bbox_y - bbox_h / 2
+    bottom = bbox_y + bbox_h / 2
+    left = bbox_x - bbox_w / 2
+    right = bbox_x + bbox_w / 2
+
+    return torch.stack([top, left, bottom, right], dim=-1)
 
 
 def bboxes_training(
@@ -117,11 +151,38 @@ def bboxes_training(
     # several gold objects are assigned to a single anchor, use the gold object
     # with the smaller index.
 
+    ious = bboxes_iou(anchors[:, None, :], gold_bboxes[None, :, :])
+
+    num_anchors = anchors.shape[0]
+
+
     # TODO: For each unused anchor, find the gold object with the largest IoU
     # (again the gold object with the smaller index if there are several),
     # and if the IoU is >= threshold, assign the object to the anchor.
 
-    anchor_classes, anchor_bboxes = ..., ...
+    anchor_classes = torch.zeros(num_anchors, dtype=torch.long)
+    anchor_bboxes = torch.zeros((num_anchors, 4), dtype=torch.float32)
+
+    assigned = torch.full((num_anchors,), -1, dtype=torch.long)
+
+    for g in range(gold_bboxes.shape[0]):
+        best_anchor = torch.argmax(ious[:, g])
+        if assigned[best_anchor] == -1:
+            assigned[best_anchor] = g
+
+    for a in range(num_anchors):
+        if assigned[a] == -1:
+            best_gold = torch.argmax(ious[a])
+            if ious[a, best_gold] >= iou_threshold:
+                assigned[a] = best_gold
+
+    for a in range(num_anchors):
+        g = assigned[a]
+        if g != -1:
+            anchor_classes[a] = 1 + gold_classes[g]
+            anchor_bboxes[a] = bboxes_to_rcnn(
+                anchors[a:a+1], gold_bboxes[g:g+1]
+            )[0]
 
     return anchor_classes, anchor_bboxes
 
