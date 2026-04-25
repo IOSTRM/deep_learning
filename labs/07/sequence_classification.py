@@ -7,6 +7,8 @@ import torchmetrics
 import npfl138
 npfl138.require_version("2526.7")
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 parser = argparse.ArgumentParser()
 # These arguments will be set appropriately by ReCodEx, even if you change them.
 parser.add_argument("--batch_size", default=16, type=int, help="Batch size.")
@@ -56,19 +58,47 @@ class Model(npfl138.TrainableModule):
 
         # TODO: The sequence will be processed using an RNN with type `args.rnn` (LSTM/GRU/RNN)
         # and with dimensionality `args.rnn_dim`.
-        ...
+        rnn_cls = {
+            "RNN": torch.nn.RNN,
+            "GRU": torch.nn.GRU,
+            "LSTM": torch.nn.LSTM
+        }[args.rnn]
+
+        self._rnn = rnn_cls(
+            input_size=args.sequence_dim,
+            hidden_size=args.rnn_dim,
+            batch_first=True
+        )
 
         # TODO: If `args.hidden_layer` is nonzero, the result of the RNN should be processed
         # by a fully connected layer with `args.hidden_layer` units and ReLU activation.
-        ...
+        if args.hidden_layer > 0:
+            self._hidden = torch.nn.Sequential(
+                torch.nn.Linear(args.rnn_dim, args.hidden_layer),
+                torch.nn.ReLU()
+            )
+            hidden_out_dim = args.hidden_layer
+        else:
+            self._hidden = None
+            hidden_out_dim = args.rnn_dim
 
         # TODO: The predictions are generated using a fully connected output layer
         # with one output and sigmoid activation.
-        ...
+        self._output = torch.nn.Sequential(
+            torch.nn.Linear(hidden_out_dim, 1),
+            torch.nn.Sigmoid()
+        )
 
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         # TODO: Process the input sequence through the RNN and the other layers.
-        ...
+        outputs, _ = self._rnn(inputs)
+
+        if self._hidden is not None:
+            outputs = self._hidden(outputs)
+
+        outputs = self._output(outputs)
+
+        return outputs
 
 
 def main(args: argparse.Namespace) -> dict[str, float]:
@@ -95,7 +125,9 @@ def main(args: argparse.Namespace) -> dict[str, float]:
         def gradient_clipping(optimizer, _args, _kwargs):
             # TODO: Implement gradient clipping using `torch.nn.utils.clip_grad_norm_`,
             # clipping the gradient if its L2 norm is larger than `args.clip_gradient`.
-            ...
+            torch.nn.utils.clip_grad_norm_(
+                model.parameters(), args.clip_gradient
+            )
         optimizer.register_step_pre_hook(gradient_clipping)
 
     model.configure(

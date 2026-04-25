@@ -20,6 +20,8 @@ parser.add_argument("--threads", default=1, type=int, help="Maximum number of th
 parser.add_argument("--verify", default=False, action="store_true", help="Verify the implementation.")
 # If you add more arguments, ReCodEx will keep them with your default values.
 
+# cfeeccee-08e4-4dfd-8617-4a7931a9fe47; 15afc4cb-2afe-4e94-9808-be25fb39ae83
+
 
 class Convolution:
     def __init__(
@@ -45,7 +47,31 @@ class Convolution:
         # manually iterate through the individual pixels, batch examples,
         # input filters, or output filters. However, you can manually
         # iterate through the kernel size.
-        output = ...
+        batch_size, height, width, in_channels = inputs.shape
+        out_height = (height - self._kernel_size) // self._stride + 1
+        out_width = (width - self._kernel_size) // self._stride + 1
+        output = torch.zeros(batch_size, out_height, out_width, self._filters, device=inputs.device)
+
+        h_idx_base = torch.arange(out_height, device=inputs.device) * self._stride
+        w_idx_base = torch.arange(out_width, device=inputs.device) * self._stride
+
+        for h in range(self._kernel_size):
+            for w in range(self._kernel_size):
+                h_in_idx = h_idx_base + h
+                w_in_idx = w_idx_base + w
+                h_in_grid, w_in_grid = torch.meshgrid(h_in_idx, w_in_idx, indexing='ij')
+
+                input_values = inputs[:, h_in_grid, w_in_grid, :]
+
+                input_reshaped = input_values.reshape(batch_size * out_height * out_width, in_channels)
+                kernel_weights = self._kernel[h, w, :, :]
+
+                output_reshaped = input_reshaped @ kernel_weights
+
+                output += output_reshaped.reshape(batch_size, out_height, out_width, self._filters)
+
+
+        output = torch.relu(output + self._bias)
 
         # If requested, verify that `output` contains a correct value.
         if self._verify:
@@ -65,7 +91,47 @@ class Convolution:
         # - the `inputs` layer,
         # - `self._kernel`,
         # - `self._bias`.
-        inputs_gradient, kernel_gradient, bias_gradient = ..., ..., ...
+        batch_size, height, width, in_channels = inputs.shape
+        _, out_height, out_width, _ = outputs.shape
+
+        relu_gradient = (outputs > 0) * outputs_gradient
+        bias_gradient = relu_gradient.sum(dim=(0, 1, 2))
+
+        h_idx_base = torch.arange(out_height, device=inputs.device) * self._stride
+        w_idx_base = torch.arange(out_width, device=inputs.device) * self._stride
+
+        kernel_gradient = torch.zeros_like(self._kernel)
+
+        kernel_np = self._kernel.cpu().numpy()
+        relu_gradient_np = relu_gradient.cpu().numpy()
+        inputs_gradient_np = np.zeros((batch_size, height, width, in_channels), dtype=np.float32)
+
+        for h in range(self._kernel_size):
+            for w in range(self._kernel_size):
+                kernel_t = kernel_np[h, w].T
+
+                for i in range(out_height):
+                    h_in = i * self._stride + h
+                    for j in range(out_width):
+                        w_in = j * self._stride + w
+
+                        inputs_gradient_np[:, h_in, w_in, :] += np.dot(relu_gradient_np[:, i, j, :], kernel_t)
+
+
+        inputs_gradient = torch.tensor(inputs_gradient_np, device=inputs.device)
+
+        for h in range(self._kernel_size):
+            for w in range(self._kernel_size):
+                h_in_idx = h_idx_base + h
+                w_in_idx = w_idx_base + w
+                h_in_grid, w_in_grid = torch.meshgrid(h_in_idx, w_in_idx, indexing='ij')
+
+                input_values = inputs[:, h_in_grid, w_in_grid, :]
+                input_reshaped = input_values.reshape(batch_size * out_height * out_width, in_channels)
+                grad_reshaped = relu_gradient.reshape(batch_size * out_height * out_width, self._filters)
+
+                kernel_grad = input_reshaped.t() @ grad_reshaped
+                kernel_gradient[h, w, :, :] = kernel_grad.reshape(in_channels, self._filters)
 
         # If requested, verify that the three computed gradients are correct.
         if self._verify:
